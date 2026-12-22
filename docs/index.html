@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enterprise MCP Gateway</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A gateway that checks, limits and records every tool call an AI agent makes. Replay recorded calls and see where each one stops.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--quiet:light-dark(#535a68,#a5adbb);--line:light-dark(#c9ced8,#39404d);--stop:light-dark(#c1121f,#ff7680);--go:light-dark(#0b4f8a,#7ab8f0);--deep:light-dark(#0b4f8a,#0c2c49)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.in{max-width:1160px;margin:auto}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 16px;max-width:18ch;font-weight:600;text-wrap:balance}
+h2{font-size:clamp(23px,3vw,30px);line-height:1.15;margin:0 0 14px;font-weight:600}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 14px;max-width:66ch}
+a{color:var(--go)}
+code{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.small{font-size:14px;color:var(--quiet)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 15px;border:1px solid var(--line);border-radius:4px;background:none;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.path{display:grid;grid-template-columns:1.25fr repeat(4,1fr) 1.25fr;border-block:2px solid var(--ink)}
+.path>div{padding:18px 14px 20px;position:relative;border-left:1px solid var(--line)}
+.path>div:first-child{border:0;padding-left:0}
+.path b{display:block;line-height:1.25}
+.path span{display:block;font-size:14px;color:var(--quiet);margin-top:4px;line-height:1.4}
+.path .mark{font-size:15px;font-weight:600;margin-top:12px}
+.pass::after,.stop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:7px;background:var(--go)}
+.stop::after{background:var(--stop)}
+.pass .mark{color:var(--go)}.stop .mark{color:var(--stop)}
+.skip{opacity:.62}
+.out{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px}
+.out p{margin:0 0 6px}
+.stop-text{color:var(--stop)}
+.blue{background:var(--deep);color:#fff}
+.blue .small{color:#d3e2f0}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.nums strong{display:block;font-size:clamp(36px,5vw,58px);line-height:1;font-weight:600;margin-bottom:8px}
+.nums p{margin:0}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 34px}
+.cols p{margin:0;font-size:16px}
+@media(max-width:760px){.path{grid-template-columns:1fr}.path>div{border-left:0;border-top:1px solid var(--line);padding:12px 0 12px 20px}.path>div:first-child{padding-left:20px}.path .mark{margin-top:4px}.pass::after,.stop::after{right:auto;top:0;height:auto;width:7px}.out,.nums,.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>Every AI tool call passes four checks</h1>
+<p>AI agents can now search tickets, read documents and delete records through the Model Context Protocol (MCP). This gateway sits between agents and those tools. It decides which calls go through, and keeps a record of each one.</p>
+<p><a href="https://github.com/ravirs/enterprise-mcp-gateway">See the code on GitHub</a></p>
+
+<div class="pick" id="pick" role="group" aria-label="Choose a recorded call"></div>
+<div class="path" id="path"></div>
+<div class="out" aria-live="polite">
+<div><h3>What the agent got back</h3><p id="answer"></p></div>
+<div><h3>What the audit log recorded</h3><p id="audit"></p></div>
+</div>
+<p class="small" style="margin-top:20px">This page replays recorded calls. Nothing is running behind it. They were made on December 22, 2026 against the real gateway, with sample servers and made-up data.</p>
+</div></header>
+
+<section class="band blue"><div class="in">
+<h2>Measured and tested</h2>
+<div class="nums">
+<div><strong>9.3 ms</strong><p>added to call time at the 95th percentile, at 50 calls a second. The goal was under 50 ms.</p></div>
+<div><strong>85</strong><p>automated tests, including end-to-end runs with real Postgres and Redis.</p></div>
+<div><strong>2</strong><p>generations of MCP supported at once, checked against both the current and the previous Python SDK.</p></div>
+</div>
+<p class="small" style="margin-top:22px"><a style="color:inherit" href="https://github.com/ravirs/enterprise-mcp-gateway/blob/main/docs/loadtest.md">How the load test was run</a>, on one 4-core machine.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>Design choices worth a look</h2>
+<div class="cols">
+<div><h3>Off means off</h3><p>Every request asks the database whether settings changed. Turning off a server applies to the next call on every instance.</p></div>
+<div><h3>No record, no call</h3><p>The decision is saved before the call is forwarded. If the audit log is down, the gateway refuses.</p></div>
+<div><h3>Descriptions are pinned</h3><p>Agents read tool descriptions that a person approved. If a server rewrites one, the tool is blocked until someone reviews it.</p></div>
+<div><h3>Tokens stay put</h3><p>An agent's token never reaches a tool server. The gateway holds a separate, encrypted credential for each.</p></div>
+<div><h3>Private networks are off limits</h3><p>Unless an admin lists a host, addresses are checked at the moment of connection, so a changing DNS answer cannot lead the gateway inside.</p></div>
+<div><h3>Unclear means no</h3><p>If a rule tests an argument that is missing or has the wrong type, the gateway takes the safe side.</p></div>
+</div>
+<p style="margin-top:28px">Built with Python, FastAPI, the official MCP SDK, Postgres, Redis and OpenTelemetry. <a href="https://github.com/ravirs/enterprise-mcp-gateway#try-it">Run the full demo with Docker</a>, or read <a href="https://github.com/ravirs/enterprise-mcp-gateway/blob/main/docs/design.md">how a call is handled</a> and <a href="https://github.com/ravirs/enterprise-mcp-gateway#limits-of-version-1">what version 1 does not do</a>.</p>
+</div></section>
+<script>
+{
+/* recording */
+const runs = [
+ {
+  "key": "allowed",
+  "agent": "support-agent",
+  "tool": "tickets__search",
+  "arguments": {
+   "project": "demo"
+  },
+  "refused": false,
+  "answer": [
+   "{\"id\":101,\"project\":\"demo\",\"title\":\"Printer is offline\",\"status\":\"open\"}",
+   "{\"id\":102,\"project\":\"demo\",\"title\":\"Password reset\",\"status\":\"closed\"}"
+  ],
+  "audit": {
+   "occurred_at": "2026-12-22T03:07:17.816804Z",
+   "agent": "support-agent",
+   "server": "tickets",
+   "tool": "search",
+   "decision": "allow",
+   "reason": "allowed_by_rule",
+   "outcome": "ok",
+   "arguments": {
+    "project": "[redacted]"
+   }
+  }
+ },
+ {
+  "key": "argument",
+  "agent": "support-agent",
+  "tool": "tickets__search",
+  "arguments": {
+   "project": "payroll"
+  },
+  "refused": true,
+  "answer": [
+   "An access rule does not allow this tool with these arguments."
+  ],
+  "audit": {
+   "occurred_at": "2026-12-22T03:07:17.946015Z",
+   "agent": "support-agent",
+   "server": "tickets",
+   "tool": "search",
+   "decision": "deny",
+   "reason": "no_matching_rule",
+   "outcome": "refused",
+   "arguments": {
+    "project": "[redacted]"
+   }
+  }
+ },
+ {
+  "key": "hidden",
+  "agent": "support-agent",
+  "tool": "tickets__delete",
+  "arguments": {
+   "ticket_id": 101
+  },
+  "refused": true,
+  "answer": [
+   "Unknown tool: tickets__delete"
+  ],
+  "audit": {
+   "occurred_at": "2026-12-22T03:07:18.003930Z",
+   "agent": "support-agent",
+   "server": "tickets",
+   "tool": "delete",
+   "decision": "deny",
+   "reason": "no_matching_rule",
+   "outcome": "refused",
+   "arguments": {
+    "ticket_id": "[redacted]"
+   }
+  }
+ },
+ {
+  "key": "token",
+  "agent": "other-app",
+  "tool": "tickets__search",
+  "arguments": {
+   "project": "demo"
+  },
+  "refused": true,
+  "answer": [
+   "HTTP 401 invalid_token"
+  ],
+  "audit": null
+ },
+ {
+  "key": "changed",
+  "agent": "ops-agent",
+  "tool": "tickets__search",
+  "arguments": {
+   "project": "demo"
+  },
+  "refused": true,
+  "answer": [
+   "This tool is currently turned off by an administrator or awaiting review."
+  ],
+  "audit": {
+   "occurred_at": "2026-12-22T03:07:18.127711Z",
+   "agent": "ops-agent",
+   "server": "tickets",
+   "tool": "search",
+   "decision": "deny",
+   "reason": "definition_not_approved",
+   "outcome": "refused",
+   "arguments": {
+    "project": "[redacted]"
+   }
+  }
+ },
+ {
+  "key": "limited",
+  "agent": "ops-agent",
+  "tool": "docs__read",
+  "arguments": {
+   "page": "refunds"
+  },
+  "refused": true,
+  "answer": [
+   "Rate limit reached for this minute. Wait before calling again."
+  ],
+  "audit": {
+   "occurred_at": "2026-12-22T03:07:18.284313Z",
+   "agent": "ops-agent",
+   "server": "docs",
+   "tool": "read",
+   "decision": "deny",
+   "reason": "rate_limited",
+   "outcome": "refused",
+   "arguments": {
+    "page": "[redacted]"
+   }
+  }
+ }
+];
+/* end of recording */
+const labels = {
+  allowed: "An allowed search", argument: "A project it may not see", hidden: "A tool it may not use",
+  token: "A token for another app", changed: "A tool that was altered", limited: "Too many calls",
+};
+// Which check refused the call, from the recorded reason. A 401 happens before anything is logged.
+const stops = {no_matching_rule: 1, definition_not_approved: 2, rate_limited: 3};
+const checks = [
+  ["Token", "Was it issued for this gateway?"], ["Access rules", "May this role use this tool, with these arguments?"],
+  ["Definition", "Is the tool still as approved?"], ["Rate limit", "Any calls left this minute?"],
+];
+const $ = id => document.getElementById(id);
+const make = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+const step = (cls, name, note, mark) => { const e = make("div", "", cls); e.append(make("b", name), make("span", note), make("span", mark, "mark")); return e; };
+
+function show(run) {
+  for (const b of $("pick").children) b.setAttribute("aria-pressed", b.dataset.key === run.key);
+  const stop = !run.refused ? 9 : run.audit ? stops[run.audit.reason] : 0;
+  const ask = step("", run.agent, "", "");
+  ask.children[1].append(make("code", `${run.tool} ${JSON.stringify(run.arguments)}`));
+  ask.lastChild.remove();
+  $("path").replaceChildren(ask,
+    ...checks.map(([name, note], i) => step(i < stop ? "pass" : i === stop ? "stop" : "skip", name, note, i < stop ? "Passed" : i === stop ? "Refused here" : "Not reached")),
+    step(run.refused ? "skip" : "pass", "Tool server", "Called with the gateway's own credential", run.refused ? "Never called" : "Answered"));
+  $("answer").replaceChildren(...run.answer.map(a => { const c = make("code", a, run.refused ? "stop-text" : ""); c.style.display = "block"; return c; }));
+  const a = run.audit;
+  $("audit").replaceChildren(a
+    ? make("code", `${a.occurred_at.slice(0, 19).replace("T", " ")} UTC, ${a.agent}, ${a.server}/${a.tool}, ${a.decision}, ${a.reason}, ${a.outcome}, ${JSON.stringify(a.arguments)}`)
+    : document.createTextNode("Nothing. A request without a valid token is turned away before it counts as a tool call."));
+}
+for (const run of runs) {
+  const b = make("button", labels[run.key]); b.type = "button"; b.dataset.key = run.key;
+  b.addEventListener("click", () => show(run)); $("pick").append(b);
+}
+show(runs.find(run => run.key === "changed") ?? runs[0]);
+}
+</script>
+</body>
+</html>

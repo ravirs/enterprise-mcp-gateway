@@ -11,6 +11,8 @@ who is calling, decides which tools they may use, and records every tool call.
 - **Separate credentials.** A caller's token never reaches a server. The gateway uses its own credential for each one.
 - **Kill switch.** Turning off a server or tool applies to the next request on every instance.
 
+**[See recorded calls on the demo page](https://ravirs.github.io/enterprise-mcp-gateway/)**
+
 It supports MCP 2026-07-28 and the earlier versions with a handshake, on both sides.
 
 ## Try it

@@ -1,0 +1,120 @@
+{
+  "realm": "demo",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "support"
+      },
+      {
+        "name": "ops"
+      },
+      {
+        "name": "mcpgw-admin"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "support-agent",
+      "secret": "support-agent-demo-secret",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "gateway-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "http://localhost:8080/mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "ops-agent",
+      "secret": "ops-agent-demo-secret",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "gateway-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "http://localhost:8080/mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "platform-admin",
+      "secret": "platform-admin-demo-secret",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "gateway-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "http://localhost:8080/mcp",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "other-app",
+      "secret": "other-app-demo-secret",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-support-agent",
+      "enabled": true,
+      "serviceAccountClientId": "support-agent",
+      "realmRoles": [
+        "support"
+      ]
+    },
+    {
+      "username": "service-account-ops-agent",
+      "enabled": true,
+      "serviceAccountClientId": "ops-agent",
+      "realmRoles": [
+        "ops"
+      ]
+    },
+    {
+      "username": "service-account-platform-admin",
+      "enabled": true,
+      "serviceAccountClientId": "platform-admin",
+      "realmRoles": [
+        "mcpgw-admin"
+      ]
+    }
+  ]
+}
